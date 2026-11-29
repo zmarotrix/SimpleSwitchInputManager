@@ -10,7 +10,7 @@
     <AssemblyName>SSIM</AssemblyName>
     <RootNamespace>Ssim.Tray</RootNamespace>
     <Product>Simple Switch Input Manager</Product>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- WPF's Fluent (Windows 11) theme is still flagged experimental. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>

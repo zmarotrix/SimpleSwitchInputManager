@@ -73,10 +73,14 @@ if (-not $SkipNativeBuild) {
 }
 
 Step 'Publishing the tray app'
-# Self-contained so users don't need the .NET 10 Desktop Runtime.
+# Self-contained so users don't need the .NET 10 Desktop Runtime. WPF's native DLLs stay
+# separate files next to SSIM.exe: bundled ones get unpacked to %TEMP%, and temp cleanup
+# deleting them crashes the tray app at startup.
+$trayOut = Join-Path $PSScriptRoot 'obj\tray'
+if (Test-Path $trayOut) { Remove-Item -Recurse -Force $trayOut }
 dotnet publish (Join-Path $root 'tray\SSIM.Tray.csproj') -nologo -c Release -r win-x64 --self-contained `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-    -p:DebugType=none -p:Version=$Version -o (Join-Path $PSScriptRoot 'obj\tray')
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+    -p:DebugType=none -p:Version=$Version -o $trayOut
 Check 'Tray publish'
 
 Step 'Staging files'
@@ -85,7 +89,7 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'driver'), (Join-Path $sta
 Copy-Item (Join-Path $root 'engine\bin\Switch2Pro.exe'), (Join-Path $root 'engine\bin\WinUHid.dll'),
           (Join-Path $root 'engine\bin\WinUHidDevs.dll'), (Join-Path $PSScriptRoot 'ca\bin\SsimSetup.dll'),
           $hidhide $stage
-Copy-Item (Join-Path $PSScriptRoot 'obj\tray\SSIM.exe') (Join-Path $stage 'tray')
+Copy-Item (Join-Path $trayOut 'SSIM.exe'), (Join-Path $trayOut '*.dll') (Join-Path $stage 'tray')
 $driverOut = Join-Path $winuhid 'WinUHid Driver\build\Release\x64\WinUHid Driver'
 Copy-Item (Join-Path $driverOut 'WinUHidDriver.inf'), (Join-Path $driverOut 'WinUHidDriver.dll'),
           (Join-Path $driverOut 'winuhiddriver.cat') (Join-Path $stage 'driver')

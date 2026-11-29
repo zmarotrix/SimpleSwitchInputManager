@@ -3,7 +3,7 @@
 
   Installs to C:\Program Files\SSIM:
     SSIM.Engine.exe   the engine, run as the "SSIM" Windows service
-    SSIM.exe          the tray app
+    SSIM.exe          the tray app (plus WPF's *_cor3.dll native libraries beside it)
     WinUHid*.dll      virtual HID client libraries
     driver\           the WinUHid driver package as built (unsigned)
 
@@ -123,6 +123,12 @@
                     Description="Settings for your Switch controllers" WorkingDirectory="INSTALLFOLDER" />
         </File>
       </Component>
+      <!-- WPF's native libraries, installed beside SSIM.exe instead of unpacked to %TEMP% -->
+      <?foreach DLL in D3DCompiler_47_cor3;PenImc_cor3;PresentationNative_cor3;vcruntime140_cor3;wpfgfx_cor3 ?>
+      <Component Id="Tray_$(DLL)">
+        <File Id="Tray_$(DLL)" Source="$(StageDir)\tray\$(DLL).dll" KeyPath="yes" />
+      </Component>
+      <?endforeach?>
     </ComponentGroup>
 
     <ComponentGroup Id="Driver" Directory="DRIVERFOLDER">

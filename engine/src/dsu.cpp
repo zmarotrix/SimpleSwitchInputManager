@@ -37,6 +37,8 @@ std::mutex g_lock;
 std::vector<Client> g_clients;
 MotionState g_slots[kMaxControllers];
 uint32_t g_packet[kMaxControllers] = {};
+Clock::time_point g_primaryAt[kMaxControllers]{};  // last Update (a real controller) per slot
+bool g_extraTaken[kMaxControllers] = {};           // slot held by an extra motion source
 const uint32_t g_serverId = GetTickCount();
 
 uint32_t Crc32(const uint8_t* data, size_t len)
@@ -220,6 +222,10 @@ bool Start(uint16_t port)
     BOOL off = FALSE;
     DWORD ret = 0;
     WSAIoctl(g_sock, _WSAIOW(IOC_VENDOR, 12), &off, sizeof(off), nullptr, 0, &ret, nullptr, nullptr);
+    for (int i = 0; i < kMaxControllers; i++) {
+        g_primaryAt[i] = Clock::time_point{};
+        g_extraTaken[i] = false;
+    }
     g_running = true;
     g_thread = std::thread(ServerThread);
     Log("DSU motion server listening on 127.0.0.1:%u", port);
@@ -236,10 +242,9 @@ void Stop()
     WSACleanup();
 }
 
-void Update(int slot, const MotionState& s)
+// Under g_lock: stores a slot's state and sends it to the clients that want it.
+void PublishLocked(int slot, const MotionState& s)
 {
-    if (!g_running || slot < 0 || slot >= kMaxControllers) return;
-    std::lock_guard<std::mutex> lock(g_lock);
     g_slots[slot] = s;
     g_packet[slot]++;
     auto now = Clock::now();
@@ -256,6 +261,42 @@ void Update(int slot, const MotionState& s)
         if (wantsAll || wantsSlot) SendData(c.addr, slot);
         i++;
     }
+}
+
+void Update(int slot, const MotionState& s)
+{
+    if (!g_running || slot < 0 || slot >= kMaxControllers) return;
+    std::lock_guard<std::mutex> lock(g_lock);
+    g_primaryAt[slot] = Clock::now();
+    g_extraTaken[slot] = false;  // a real controller always wins its DSU slot back
+    PublishLocked(slot, s);
+}
+
+int PublishExtra(int current, const MotionState& s)
+{
+    if (!g_running) return -1;
+    std::lock_guard<std::mutex> lock(g_lock);
+    if (current < 0 || current >= kMaxControllers || !g_extraTaken[current]) {
+        current = -1;
+        for (int i = 0; i < kMaxControllers; i++) {
+            if (!g_extraTaken[i] && Clock::now() - g_primaryAt[i] > std::chrono::seconds(2)) {
+                g_extraTaken[i] = true;
+                current = i;
+                break;
+            }
+        }
+        if (current < 0) return -1;
+    }
+    PublishLocked(current, s);
+    return current;
+}
+
+void ReleaseExtra(int slot)
+{
+    if (slot < 0 || slot >= kMaxControllers) return;
+    std::lock_guard<std::mutex> lock(g_lock);
+    g_extraTaken[slot] = false;
+    g_slots[slot] = MotionState{};
 }
 
 void Disconnect(int slot)

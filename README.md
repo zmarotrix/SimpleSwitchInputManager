@@ -16,7 +16,7 @@ Use Nintendo Switch 2 and Switch 1 controllers on Windows 11. SSIM presents each
 
 - **Output mode per controller:** DirectInput (with force feedback), XInput, or DualSense with native gyro. Switch modes live from the tray app.
 - **HD rumble** over USB and Bluetooth, in every output mode.
-- **Motion:** DualSense mode passes gyro to games directly, and a DSU (Cemuhook) server on port 26760 serves it to emulators.
+- **Motion:** DualSense mode passes gyro to games directly, and a DSU (Cemuhook) server on port 26760 serves it to emulators. A paired Joy-Con pair serves each half's motion on its own DSU slot, so both hands can be bound separately.
 - **Player lights and slots:** each controller keeps its player number; "Identify" flashes and buzzes one.
 - **Joy-Cons:** automatic pairing of a left and a right, or Split / Pair from the tray.
 - **Steam stays out of the way:** the raw controller is hidden with HidHide, and a Settings toggle turns off Steam Input for Switch controllers.

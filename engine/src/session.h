@@ -31,6 +31,12 @@ public:
     bool Begin(int reportsPerSecond);
     void End();
     void Process(const PadInput& in) { m_fwd.Process(in); }
+    // Same, but the DSU server takes its motion from `motion` (used when the
+    // virtual controller's mapping is rotated, as for a split Joy-Con).
+    void Process(const PadInput& in, const PadInput& motion) { m_fwd.Process(in, &motion); }
+    // A Joy-Con pair: publish the left Joy-Con's motion on a second DSU slot
+    // (the pair's own DSU slot carries the right one's).
+    void SecondMotion(const PadInput& in) { m_fwd.SecondMotion(in); }
     const std::string& Id() const { return m_serial; }
     // Joy-Con groups describe themselves to the tray app ("joycon" / "joyconPair").
     void SetJoyCon(std::string kind, std::vector<std::string> members)

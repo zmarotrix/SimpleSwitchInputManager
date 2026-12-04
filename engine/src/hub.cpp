@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
 
 namespace {
@@ -17,6 +18,10 @@ Slot g_slots[kMaxSlots + 1];  // 1-based
 std::vector<std::function<void()>> g_listeners;
 std::vector<Hub::DetectedDevice> g_detected;
 std::mutex g_listenLock;
+
+// Serials the user asked to disconnect, waiting for the main loop.
+std::mutex g_disconnectLock;
+std::deque<std::string> g_disconnectRequests;
 
 int SlotOf(ControllerSession* s)
 {
@@ -130,6 +135,31 @@ void OnChange(std::function<void()> fn)
 {
     std::lock_guard<std::mutex> lock(g_listenLock);
     g_listeners.push_back(std::move(fn));
+}
+
+void RequestDisconnect(const std::string& serial)
+{
+    {
+        std::lock_guard<std::mutex> lock(g_disconnectLock);
+        g_disconnectRequests.push_back(serial);
+    }
+    SetEvent(DisconnectEvent());
+}
+
+bool TakeDisconnectRequest(std::string& serial)
+{
+    std::lock_guard<std::mutex> lock(g_disconnectLock);
+    if (g_disconnectRequests.empty()) return false;
+    serial = std::move(g_disconnectRequests.front());
+    g_disconnectRequests.pop_front();
+    return true;
+}
+
+HANDLE DisconnectEvent()
+{
+    // Created once on first use; never freed (lives as long as the engine).
+    static HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);  // auto-reset
+    return event;
 }
 
 }  // namespace Hub

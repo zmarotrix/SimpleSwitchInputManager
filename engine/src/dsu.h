@@ -23,4 +23,11 @@ void Stop();
 void Update(int slot, const MotionState& s);  // call from the controller thread
 void Disconnect(int slot);
 
+// A second motion source for a controller that already owns a slot (a Joy-Con
+// pair's left half). PublishExtra claims a DSU slot no real controller is
+// streaming to and returns it; pass it back as `current` on the next call.
+// Returns -1 when no slot is free or a real controller took this one back.
+int PublishExtra(int current, const MotionState& s);
+void ReleaseExtra(int slot);
+
 }  // namespace Dsu

@@ -38,25 +38,25 @@ public static class SteamInput
     /// <summary>Changes the setting, closing and reopening Steam if it is running.</summary>
     public static async Task<string> WriteAsync(bool enabled)
     {
-        if (ConfigPath is not { } path) return "Steam was not found.";
+        if (ConfigPath is not { } path) return Ui.SteamNotFound;
         bool wasRunning = IsRunning;
         if (wasRunning && SteamExe is { } exe)
         {
             Process.Start(new ProcessStartInfo(exe, "-shutdown") { UseShellExecute = true });
             for (int i = 0; i < 120 && IsRunning; i++) await Task.Delay(250);
-            if (IsRunning) return "Steam did not close, so nothing was changed.";
+            if (IsRunning) return Ui.SteamDidNotClose;
             await Task.Delay(500);
         }
 
         string text = await File.ReadAllTextAsync(path);
-        if (!Setting.IsMatch(text)) return "Steam's Switch controller setting was not found.";
+        if (!Setting.IsMatch(text)) return Ui.SteamSettingNotFound;
         string backup = path + ".ssim.bak";
         if (!File.Exists(backup)) File.Copy(path, backup);  // first change only
         text = Setting.Replace(text, m => m.Groups[1].Value + (enabled ? "1" : "0") + m.Groups[3].Value, 1);
         await File.WriteAllTextAsync(path, text);
 
         if (wasRunning && SteamExe is { } exe2) Process.Start(new ProcessStartInfo(exe2) { UseShellExecute = true });
-        return enabled ? "Steam Input for Switch controllers is on." : "Steam will leave Switch controllers alone.";
+        return enabled ? Ui.SteamOn : Ui.SteamOff;
     }
 }
 
@@ -75,5 +75,20 @@ public static class Autostart
             if (value) key.SetValue(Name, $"\"{Environment.ProcessPath}\" --tray");
             else key.DeleteValue(Name, false);
         }
+    }
+}
+
+/// <summary>The tray app's interface language, "en" or "zh" (per user, default English).</summary>
+public static class UiLanguage
+{
+    private const string Key = @"Software\SSIM\Tray";
+
+    public static string Load() =>
+        Registry.CurrentUser.OpenSubKey(Key)?.GetValue("Language") as string == "zh" ? "zh" : "en";
+
+    public static void Save(string language)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        key.SetValue("Language", language);
     }
 }

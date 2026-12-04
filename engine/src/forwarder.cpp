@@ -16,6 +16,23 @@ static uint8_t DsuBattery(int percent)
     return 0x01;
 }
 
+// Buttons, sticks and battery describe the virtual controller (`ui`); the
+// motion fields come from `motion`, which may be another frame (`ui` itself
+// for a single stream).
+static MotionState MakeMotionState(const PadInput& ui, const PadInput& motion)
+{
+    MotionState ms;
+    ms.connected = true;
+    ms.bluetooth = !ui.wired;
+    ms.buttons = ui.buttons;
+    ms.lx = ui.lx; ms.ly = ui.ly; ms.rx = ui.rx; ms.ry = ui.ry;
+    ms.timestampUs = motion.motionTimestampUs;
+    memcpy(ms.accel, motion.accel, sizeof(ms.accel));
+    memcpy(ms.gyro, motion.gyro, sizeof(ms.gyro));
+    ms.battery = DsuBattery(ui.batteryPercent);
+    return ms;
+}
+
 void InputForwarder::GyroBias::Add(const float g[3])
 {
     for (int i = 0; i < 3; i++) {
@@ -42,6 +59,8 @@ void InputForwarder::Start(int reportsPerSecond, RumbleSink* rumble, int rumbleP
 {
     m_dinputPid = dinputPid;
     m_bias = GyroBias(reportsPerSecond);  // about one second of samples
+    m_motionBias = GyroBias(reportsPerSecond);
+    m_secondBias = GyroBias(reportsPerSecond);
     if (rumble) m_rumble.Start(rumble, rumblePeriodMs);
     m_started = true;
 }
@@ -49,6 +68,8 @@ void InputForwarder::Start(int reportsPerSecond, RumbleSink* rumble, int rumbleP
 bool InputForwarder::Configure(int slot, OutputMode mode)
 {
     std::lock_guard<std::mutex> lock(m_lock);
+    Dsu::ReleaseExtra(m_secondSlot);
+    m_secondSlot = -1;
     if (m_out) m_out->Destroy();
     m_out.reset();
     m_rumble.Set({});
@@ -80,13 +101,15 @@ void InputForwarder::Stop()
         if (m_out) m_out->Destroy();  // no more rumble callbacks after this
         m_out.reset();
         if (m_slot) Dsu::Disconnect(m_slot - 1);
+        Dsu::ReleaseExtra(m_secondSlot);
+        m_secondSlot = -1;
         m_slot = 0;
     }
     m_rumble.Stop();
     m_started = false;
 }
 
-void InputForwarder::Process(PadInput in)
+void InputForwarder::Process(PadInput in, const PadInput* motion)
 {
     if (in.hasMotion) {
         m_bias.Add(in.gyro);
@@ -125,14 +148,28 @@ void InputForwarder::Process(PadInput in)
     if (m_out) m_out->Submit(in);
     if (!m_slot) return;
 
-    MotionState ms;
-    ms.connected = true;
-    ms.bluetooth = !in.wired;
-    ms.buttons = in.buttons;
-    ms.lx = in.lx; ms.ly = in.ly; ms.rx = in.rx; ms.ry = in.ry;
-    ms.timestampUs = in.motionTimestampUs;
-    memcpy(ms.accel, in.accel, sizeof(ms.accel));
-    memcpy(ms.gyro, in.gyro, sizeof(ms.gyro));
-    ms.battery = DsuBattery(in.batteryPercent);
+    // Buttons and sticks describe the virtual controller; motion comes from
+    // `motion` when it was given in another frame (split Joy-Cons). That copy
+    // is raw, so it gets its own bias learner; `in` was corrected above.
+    PadInput m = motion ? *motion : in;
+    if (motion && m.hasMotion) {
+        m_motionBias.Add(m.gyro);
+        for (int i = 0; i < 3; i++) m.gyro[i] -= m_motionBias.bias[i];
+    }
+
+    MotionState ms = MakeMotionState(in, m);
     Dsu::Update(m_slot - 1, ms);  // DSU has slots 0..3; Update ignores the rest
+}
+
+void InputForwarder::SecondMotion(const PadInput& in)
+{
+    PadInput m = in;  // raw, so it gets its own bias learner
+    if (m.hasMotion) {
+        m_secondBias.Add(m.gyro);
+        for (int i = 0; i < 3; i++) m.gyro[i] -= m_secondBias.bias[i];
+    }
+    MotionState ms = MakeMotionState(m, m);
+    std::lock_guard<std::mutex> lock(m_lock);
+    if (m_slot < 1 || m_slot > kMaxControllers) return;  // this pad has no DSU slot either
+    m_secondSlot = Dsu::PublishExtra(m_secondSlot, ms);
 }

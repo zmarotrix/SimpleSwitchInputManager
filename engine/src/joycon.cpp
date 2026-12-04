@@ -220,6 +220,26 @@ void Shutdown()
     g_shuttingDown = true;
 }
 
+std::string PartnerOf(const std::string& id)
+{
+    std::vector<JoyConUnit*> units;
+    {
+        std::lock_guard<std::mutex> lock(g_route);
+        units = g_units;
+    }
+    const JoyConUnit* me = nullptr;
+    for (auto* u : units)
+        if (u->Id() == id) me = u;
+    if (!me) return "";
+    std::string partner;
+    for (auto* u : units) {
+        if (u->Side() == me->Side() || u->Generation() != me->Generation()) continue;
+        if (!partner.empty()) return "";  // more than one candidate: don't guess
+        partner = u->Id();
+    }
+    return partner;
+}
+
 void Rearrange()
 {
     std::lock_guard<std::mutex> one(g_rearrange);
@@ -294,8 +314,15 @@ void Input(JoyConUnit* unit, const PadInput& upright)
             // Motion comes from the right Joy-Con, so send on its reports; also
             // send straight away when the left one's buttons or stick change.
             if (g->haveL && g->haveR && (isRight || changed)) g->session->Process(Combine(g->lastL, g->lastR));
+            // The pair's DSU slot carries the right Joy-Con's motion (in
+            // Combine); the left one's goes out on a second DSU slot, for
+            // emulators that bind each hand's motion separately.
+            if (!isRight) g->session->SecondMotion(upright);
         } else {
-            g->session->Process(Sideways(upright, unit->Side()));
+            // The virtual controller is mapped for holding the Joy-Con
+            // sideways, but DSU clients want the motion of the Joy-Con held
+            // upright (L/R grip), so the motion is not rotated with it.
+            g->session->Process(Sideways(upright, unit->Side()), upright);
         }
         return;
     }

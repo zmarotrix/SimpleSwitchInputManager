@@ -79,7 +79,7 @@ public sealed class EngineClient : IDisposable
     /// <summary>Sends a command and returns the engine's reply (or an error object).</summary>
     public async Task<JsonObject> SendAsync(JsonObject request)
     {
-        if (_pipe == null) return new JsonObject { ["ok"] = false, ["error"] = "SSIM engine is not running" };
+        if (_pipe == null) return new JsonObject { ["ok"] = false, ["error"] = Ui.EngineNotRunning };
         int id = Interlocked.Increment(ref _nextId);
         request["id"] = id;
         var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -97,7 +97,7 @@ public sealed class EngineClient : IDisposable
         if (done != tcs.Task)
         {
             lock (_pending) _pending.Remove(id);
-            return new JsonObject { ["ok"] = false, ["error"] = "no reply from the engine" };
+            return new JsonObject { ["ok"] = false, ["error"] = Ui.NoEngineReply };
         }
         return tcs.Task.Result;
     }
@@ -113,6 +113,9 @@ public sealed class EngineClient : IDisposable
 
     public Task<JsonObject> RecenterAsync(string serial) =>
         SendAsync(new JsonObject { ["cmd"] = "recenter", ["serial"] = serial });
+
+    public Task<JsonObject> DisconnectAsync(string serial) =>
+        SendAsync(new JsonObject { ["cmd"] = "disconnect", ["serial"] = serial });
 
     private async Task WriteAsync(JsonObject msg, CancellationToken ct)
     {
@@ -142,7 +145,7 @@ public sealed class EngineClient : IDisposable
         lock (_pending)
         {
             foreach (var tcs in _pending.Values)
-                tcs.TrySetResult(new JsonObject { ["ok"] = false, ["error"] = "engine disconnected" });
+                tcs.TrySetResult(new JsonObject { ["ok"] = false, ["error"] = Ui.EnginePipeGone });
             _pending.Clear();
         }
     }

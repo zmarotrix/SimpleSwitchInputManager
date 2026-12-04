@@ -28,11 +28,12 @@ public record Choice(string Key, string Label);
 
 public static class Choices
 {
-    public static readonly Choice[] OutputModes =
+    // Re-created on each access so the labels follow the interface language.
+    public static Choice[] OutputModes => new[]
     {
-        new("dinput", "DirectInput"),
-        new("xinput", "XInput (Xbox)"),
-        new("dualsense", "DualSense (PS5, gyro)"),
+        new Choice("dinput", Ui.ModeDirectInput),
+        new Choice("xinput", Ui.ModeXInput),
+        new Choice("dualsense", Ui.ModeDualSense),
     };
 
     public static readonly int[] Slots = { 1, 2, 3, 4, 5, 6, 7, 8 };
@@ -69,10 +70,11 @@ public sealed class ControllerVm : Observable
             if (!Set(ref _transport, value)) return;
             Raise(nameof(TransportLabel));
             Raise(nameof(ShortTransport));
+            Raise(nameof(CanDisconnect));
         }
     }
-    public string TransportLabel => Transport == "usb" ? "USB" : "Bluetooth";
-    public string ShortTransport => Transport == "usb" ? "USB" : "BT";
+    public string TransportLabel => Transport == "usb" ? Ui.TransportUsb : Ui.TransportBluetooth;
+    public string ShortTransport => Transport == "usb" ? Ui.TransportUsb : Ui.TransportBtShort;
 
     private int _battery = -1;
     public int Battery
@@ -96,7 +98,8 @@ public sealed class ControllerVm : Observable
             Raise(nameof(ShortBattery));
         }
     }
-    public string BatteryLabel => Battery < 0 ? "Battery —" : $"Battery {Battery}%{(Charging ? ", charging" : "")}";
+    public string BatteryLabel => Battery < 0 ? Ui.BatteryDash
+        : string.Format(Ui.BatteryFmt, Battery) + (Charging ? Ui.ChargingSuffix : "");
     public string ShortBattery => Battery < 0 ? "—" : Charging ? $"{Battery}% ⚡" : $"{Battery}%";
 
     private int _slot;
@@ -111,7 +114,7 @@ public sealed class ControllerVm : Observable
             if (!Applying) _ = _engine.SetControllerAsync(Serial, "slot", value);
         }
     }
-    public string SlotLabel => Slot > 0 ? $"Player {Slot}" : "No player slot";
+    public string SlotLabel => Slot > 0 ? string.Format(Ui.PlayerFmt, Slot) : Ui.NoPlayerSlot;
     public string SlotText => IsManaged && Slot > 0 ? Slot.ToString() : "—";
 
     private string _outputMode = "dinput";
@@ -125,7 +128,7 @@ public sealed class ControllerVm : Observable
             if (!Applying) _ = _engine.SetControllerAsync(Serial, "outputMode", value);
         }
     }
-    public string ShortMode => !IsManaged ? "Not managed" : OutputMode switch { "xinput" => "XInput", "dualsense" => "DualSense", _ => "DirectInput" };
+    public string ShortMode => !IsManaged ? Ui.NotManaged : OutputMode switch { "xinput" => "XInput", "dualsense" => "DualSense", _ => "DirectInput" };
 
     private double _rumble = 1.0;
     public double Rumble
@@ -145,6 +148,9 @@ public sealed class ControllerVm : Observable
 
     public bool IsSwitch1 => IsManaged && Serial.StartsWith("SW1-") && Kind == "pro";
 
+    // The Disconnect button: wireless Switch 2 controllers (the engine drops their link).
+    public bool CanDisconnect => IsManaged && Transport == "bluetooth" && !Serial.StartsWith("SW1-");
+
     // False for a Switch 1-family controller SSIM lists but leaves alone until enabled.
     private bool _isManaged = true;
     public bool IsManaged
@@ -155,6 +161,7 @@ public sealed class ControllerVm : Observable
             if (!Set(ref _isManaged, value)) return;
             Raise(nameof(IsUnmanaged));
             Raise(nameof(IsSwitch1));
+            Raise(nameof(CanDisconnect));
             Raise(nameof(ShortMode));
             Raise(nameof(SlotText));
         }
@@ -222,7 +229,8 @@ public sealed class ControllerVm : Observable
         }
     }
 
-    public string Summary => $"P{Slot} {Name} · {Battery}% · {Choices.OutputModes.FirstOrDefault(m => m.Key == OutputMode)?.Label}";
+    public string Summary => string.Format(Ui.SummaryFmt, Slot, Name, Battery,
+        Choices.OutputModes.FirstOrDefault(m => m.Key == OutputMode)?.Label);
 
     private static Brush ParseColor(string? hex)
     {
@@ -249,7 +257,7 @@ public sealed class MainVm : Observable
         get => _engineConnected;
         set { if (Set(ref _engineConnected, value)) Raise(nameof(EngineLabel)); }
     }
-    public string EngineLabel => EngineConnected ? "Engine running" : "Engine not running — is the SSIM service installed?";
+    public string EngineLabel => EngineConnected ? Ui.EngineRunning : Ui.EngineNotRunningLabel;
 
     private ControllerVm? _selected;
     public ControllerVm? Selected

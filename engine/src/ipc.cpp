@@ -228,6 +228,25 @@ json Handle(Client& c, const json& req)
         bool live = Hub::With(req.at("serial").get<std::string>(), [](ControllerSession& cs) { cs.Recenter(); });
         return live ? json{{"ok", true}} : json{{"ok", false}, {"error", "controller not connected"}};
     }
+    if (cmd == "disconnect") {
+        // Handled by the main loop, which owns the connections. A Joy-Con pair
+        // disconnects both of its Joy-Cons; a lone Joy-Con takes its partner
+        // with it, so one click turns the physical pair off.
+        std::string serial = req.at("serial").get<std::string>();
+        bool found = false;
+        for (auto& s : Hub::List()) {
+            if (s.serial != serial) continue;
+            found = true;
+            Hub::RequestDisconnect(serial);
+            for (auto& m : s.members)
+                if (m != serial) Hub::RequestDisconnect(m);
+            if (s.kind == "joycon") {
+                std::string partner = JoyCons::PartnerOf(serial);
+                if (!partner.empty()) Hub::RequestDisconnect(partner);
+            }
+        }
+        return found ? json{{"ok", true}} : json{{"ok", false}, {"error", "controller not connected"}};
+    }
     if (cmd == "setGlobal") return HandleSetGlobal(req);
     if (cmd == "switch1Mode") {
         std::string id = req.at("id").get<std::string>();

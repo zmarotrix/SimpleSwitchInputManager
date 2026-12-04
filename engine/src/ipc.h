@@ -10,6 +10,7 @@
 //   {"cmd":"setController","serial":"...","outputMode":"dinput|xinput|dualsense","slot":1-8,
 //    "rumble":0-1,"name":"...","managed":bool}   any subset; "managed" enables a Switch 1 controller
 //   {"cmd":"identify","serial":"..."}
+//   {"cmd":"disconnect","serial":"..."}   drop the Bluetooth connection (a Joy-Con pair drops both)
 //   {"cmd":"setGlobal","defaultOutputMode":...,"bluetooth":bool,"pairBluetooth":bool,"dsu":bool,
 //    "dsuPort":int,"rumbleSafetySeconds":int}
 //   {"cmd":"switch1Mode","id":"SW1-...","mode":"simple|full"}   one-shot, unmanaged Switch 1 only

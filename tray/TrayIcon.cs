@@ -22,7 +22,7 @@ public sealed class TrayIcon : IDisposable
         _icon = new NotifyIcon
         {
             Icon = CreateIcon(),
-            Text = "Simple Switch Input Manager",
+            Text = Ui.AppTitle,
             Visible = true,
             ContextMenuStrip = new ContextMenuStrip(),
         };
@@ -39,31 +39,32 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Clear();
         if (!_vm.EngineConnected)
         {
-            menu.Items.Add(new ToolStripMenuItem("Engine not running") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem(Ui.TrayEngineOff) { Enabled = false });
         }
         else if (!_vm.Managed.Any())
         {
-            menu.Items.Add(new ToolStripMenuItem("No controllers connected") { Enabled = false });
+            menu.Items.Add(new ToolStripMenuItem(Ui.TrayNoControllers) { Enabled = false });
         }
         foreach (var c in _vm.Managed.OrderBy(c => c.Slot))
         {
             var item = new ToolStripMenuItem(c.Summary);
             item.Click += (_, _) => _ = App.Engine.IdentifyAsync(c.Serial);
-            item.ToolTipText = "Click to identify (lights + buzz)";
+            item.ToolTipText = Ui.TrayIdentifyTip;
             menu.Items.Add(item);
         }
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Open Simple Switch Input Manager", null, (_, _) => _open());
-        menu.Items.Add("Quit tray icon", null, (_, _) => _quit());
+        menu.Items.Add(Ui.TrayOpen, null, (_, _) => _open());
+        menu.Items.Add(Ui.TrayQuit, null, (_, _) => _quit());
     }
 
     public void UpdateTooltip()
     {
         string text = _vm.EngineConnected
             ? !_vm.Managed.Any()
-                ? "SSIM: no controllers"
-                : "SSIM: " + string.Join(", ", _vm.Managed.OrderBy(c => c.Slot).Select(c => $"P{c.Slot} {c.Battery}%"))
-            : "SSIM: engine not running";
+                ? Ui.TooltipNoControllers
+                : Ui.TooltipPrefix + string.Join(Ui.TooltipListSeparator,
+                    _vm.Managed.OrderBy(c => c.Slot).Select(c => string.Format(Ui.TooltipPlayerFmt, c.Slot, c.Battery)))
+            : Ui.TooltipEngineOff;
         _icon.Text = text.Length > 63 ? text[..63] : text;  // NotifyIcon limit
     }
 

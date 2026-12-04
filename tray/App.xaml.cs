@@ -33,6 +33,12 @@ public partial class App : System.Windows.Application
 
         _vm = new MainVm(Engine);
         _tray = new TrayIcon(_vm, ShowWindow, Quit);
+        // The window's strings are fixed when it is built, so a language switch rebuilds it.
+        Ui.LanguageChanged += () => Dispatcher.Invoke(() =>
+        {
+            RebuildWindow();
+            _tray?.UpdateTooltip();
+        });
 
         var known = new Dictionary<string, (int slot, bool low)>();
         Engine.ConnectionChanged += connected => Dispatcher.Invoke(() =>
@@ -68,13 +74,13 @@ public partial class App : System.Windows.Application
         foreach (var c in _vm!.Managed)
         {
             bool isNew = !known.TryGetValue(c.Serial, out var prev);
-            if (isNew) _tray!.Notify($"Player {c.Slot} connected", $"{c.Name} · {c.TransportLabel}");
+            if (isNew) _tray!.Notify(string.Format(Ui.NotifyConnectedFmt, c.Slot), $"{c.Name} · {c.TransportLabel}");
             // Warn once when it drops to LowBattery; re-arm only after it climbs past
             // ClearBattery (charging), so a reading hovering at the line stays quiet.
             bool low = isNew ? c.Battery is >= 0 and <= LowBattery : prev.low;
             if (!isNew && !low && c.Battery is >= 0 and <= LowBattery)
             {
-                _tray!.Notify($"Player {c.Slot} battery low", $"{c.Name} is at {c.Battery}%");
+                _tray!.Notify(string.Format(Ui.NotifyBatteryLowFmt, c.Slot), string.Format(Ui.NotifyBatteryAtFmt, c.Name, c.Battery));
                 low = true;
             }
             else if (low && c.Battery >= ClearBattery)
@@ -85,7 +91,7 @@ public partial class App : System.Windows.Application
         }
         foreach (var gone in known.Keys.Where(k => _vm.Managed.All(c => c.Serial != k)).ToList())
         {
-            _tray!.Notify($"Player {known[gone].slot} disconnected", "");
+            _tray!.Notify(string.Format(Ui.NotifyDisconnectedFmt, known[gone].slot), "");
             known.Remove(gone);
         }
     }
@@ -100,6 +106,16 @@ public partial class App : System.Windows.Application
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
+    }
+
+    private void RebuildWindow()
+    {
+        if (_window != null)
+        {
+            _window.AllowClose = true;
+            _window.Close();
+        }
+        ShowWindow();
     }
 
     private void Quit()

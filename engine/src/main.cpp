@@ -89,7 +89,11 @@ static int RunLoop()
     // One entry per physical connection; sessions claim their own player slots.
     std::vector<std::unique_ptr<PadSource>> sources;
     std::map<std::wstring, ULONGLONG> lastAttempt;  // don't hammer a controller that keeps failing
-    HANDLE waits[2] = {g_stopEvent, arrival};
+    // Connections the user dropped from the tray app: leave them alone for a
+    // while, so a controller that keeps advertising after the link drops (before
+    // it gives up and powers off) is not reconnected straight away.
+    std::map<std::wstring, ULONGLONG> userDropped;
+    HANDLE waits[3] = {g_stopEvent, arrival, Hub::DisconnectEvent()};
     Log("Waiting for Switch 2 Pro Controllers...");
 
     auto active = [&](const std::wstring& key) {
@@ -103,11 +107,21 @@ static int RunLoop()
 
     for (;;) {
         // Re-check every 2 s as well, in case a notification is missed.
-        DWORD w = WaitForMultipleObjects(2, waits, FALSE, 2000);
+        DWORD w = WaitForMultipleObjects(3, waits, FALSE, 2000);
         if (w == WAIT_OBJECT_0) break;
 
         sources.erase(std::remove_if(sources.begin(), sources.end(), [](auto& s) { return s->Finished(); }),
                       sources.end());
+
+        // User-requested disconnects (tray app's Disconnect button).
+        for (std::string serial; Hub::TakeDisconnectRequest(serial);) {
+            for (auto& s : sources) {
+                if (!s->OwnsSerial(serial)) continue;
+                userDropped[s->Key()] = GetTickCount64() + 10000;
+                s->UserDisconnect();
+            }
+        }
+
         for (auto& dev : FindControllers()) {
             if (!active(dev.hidPath)) add(std::make_unique<UsbController>(dev, hide));
         }
@@ -138,6 +152,10 @@ static int RunLoop()
         bool allowPairing = Config::Get().Global().pairBluetooth;
         for (auto& [address, sighting] : seen) {
             std::wstring key = BleController::KeyFor(address);
+            if (auto dropped = userDropped.find(key); dropped != userDropped.end()) {
+                if (now < dropped->second) continue;  // the user disconnected this one
+                userDropped.erase(dropped);           // block expired: it may connect again
+            }
             if (active(key) || now - lastAttempt[key] < 3000) continue;
             lastAttempt[key] = now;
             add(std::make_unique<BleController>(address, sighting.first, allowPairing, sighting.second));

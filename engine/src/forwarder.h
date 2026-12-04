@@ -21,7 +21,15 @@ public:
     bool Configure(int slot, OutputMode mode);
     void Stop();
 
-    void Process(PadInput in);
+    // `motion` overrides what the DSU server gets, in case the virtual
+    // controller's mapping differs from the frame the motion should be in
+    // (a split Joy-Con maps buttons for sideways holding but is held
+    // upright, so its DSU motion keeps the upright frame).
+    void Process(PadInput in, const PadInput* motion = nullptr);
+    // A Joy-Con pair publishes its left Joy-Con's motion on a second DSU slot
+    // (the pad's own slot carries the right one's), for emulators that bind
+    // each hand's motion separately. Call on every report of that Joy-Con.
+    void SecondMotion(const PadInput& in);
     // The next report's stick positions become the new centers.
     void Recenter() { m_recenter = true; }
 
@@ -57,6 +65,9 @@ private:
     std::unique_ptr<OutputBackend> m_out;
     RumbleScheduler m_rumble;
     GyroBias m_bias;
+    GyroBias m_motionBias;  // learns in the DSU motion frame, which may be rotated
+    GyroBias m_secondBias;  // learns the second DSU motion stream's gyro offset
+    int m_secondSlot = -1;  // DSU slot of the second motion stream (-1 = none)
     std::atomic<bool> m_recenter{false};
     float m_stickOffset[4] = {};  // lx, ly, rx, ry
     std::atomic<int> m_battery{-1};
@@ -73,4 +84,8 @@ public:
     virtual void Stop() = 0;
     virtual bool Finished() const = 0;
     virtual const std::wstring& Key() const = 0;  // identifies the physical connection
+    // True if this connection carries the controller with that serial number.
+    virtual bool OwnsSerial(const std::string& serial) const { return false; }
+    // The user asked to drop the connection (tray app's Disconnect button).
+    virtual void UserDisconnect() {}
 };

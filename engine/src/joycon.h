@@ -36,6 +36,9 @@ void Input(JoyConUnit* unit, const PadInput& upright);
 void Rearrange();
 // The engine is stopping: Joy-Cons leaving one by one should not regroup.
 void Shutdown();
+// The id of the one Joy-Con that is `id`'s L/R partner (same generation,
+// opposite side) when exactly one is connected; "" otherwise.
+std::string PartnerOf(const std::string& id);
 
 }  // namespace JoyCons
 

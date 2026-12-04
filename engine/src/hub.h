@@ -69,4 +69,10 @@ std::vector<DetectedDevice> Detected();
 void Changed();
 void OnChange(std::function<void()> fn);
 
+// User-requested disconnects: IPC posts a serial, the main loop (which owns the
+// transports) drops the connection. The main loop waits on DisconnectEvent.
+void RequestDisconnect(const std::string& serial);
+bool TakeDisconnectRequest(std::string& serial);  // pops one; false when empty
+HANDLE DisconnectEvent();                         // auto-reset, set while a request waits
+
 }  // namespace Hub

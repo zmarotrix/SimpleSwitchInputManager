@@ -237,6 +237,26 @@ BleController::~BleController()
     CloseHandle(m_stop);
 }
 
+void BleController::OwnSerial(const std::string& serial)
+{
+    std::lock_guard<std::mutex> lock(m_serialLock);
+    m_serials.push_back(serial);
+}
+
+bool BleController::OwnsSerial(const std::string& serial) const
+{
+    std::lock_guard<std::mutex> lock(m_serialLock);
+    return std::find(m_serials.begin(), m_serials.end(), serial) != m_serials.end();
+}
+
+void BleController::UserDisconnect()
+{
+    // Wake Run(): it tears the GATT link down, which the controller sees as a
+    // lost connection. No join here - the main loop owns this object's lifetime.
+    Log("Disconnecting controller on request (%012llX)", m_address);
+    SetEvent(m_stop);
+}
+
 // A Switch 2 Joy-Con on Bluetooth, as seen by the Joy-Con manager.
 class BleJoyCon : public JoyConUnit {
 public:
@@ -413,6 +433,7 @@ void BleController::Run()
             }
             joyconUnit = std::make_unique<BleJoyCon>(this, m_pid == kJoyCon2LPid ? JoyConSide::Left : JoyConSide::Right,
                                                      id, *ops);
+            OwnSerial(id);  // the id the tray app (and Joy-Con groups) address it by
             Log("  Joy-Con (%s) %s", m_pid == kJoyCon2LPid ? "L" : "R", id.c_str());
             JoyCons::Add(joyconUnit.get());
             JoyConUnit* up = joyconUnit.get();
@@ -427,6 +448,7 @@ void BleController::Run()
             session = std::make_unique<SwitchSession>(*ops, false, "Switch 2 Pro Controller", kVirtualPidSwitch2Pro,
                                                       m_vibration ? this : nullptr, 15);
             session->Begin(65);
+            OwnSerial(session->Id());  // what the tray app addresses it by
             SwitchSession* sp = session.get();
             inputToken = input.ValueChanged([sp, dp](GattCharacteristic const&, GattValueChangedEventArgs const& a) {
                 IBuffer b = a.CharacteristicValue();
